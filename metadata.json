@@ -1,0 +1,6 @@
+{
+  "name": "CampusConnect: Real-Time Placement Tracker",
+  "description": "A centralized real-time campus placement tracking system with role-based access for students and placement cells.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

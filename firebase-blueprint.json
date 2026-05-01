@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a student or admin user in the system.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "department": { "type": "string" },
+        "batch": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "A placement opportunity posted by the placement cell.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "company": { "type": "string" },
+        "role": { "type": "string" },
+        "description": { "type": "string" },
+        "ctc": { "type": "string" },
+        "eligibility": { "type": "string" },
+        "deadline": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "adminId": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "closed"] }
+      },
+      "required": ["company", "role", "deadline", "adminId"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "A student's application for a specific job.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "jobId": { "type": "string" },
+        "status": { "type": "string", "enum": ["applied", "shortlisted", "interview", "rejected", "selected"] },
+        "appliedAt": { "type": "string", "format": "date-time" },
+        "resumeUrl": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["userId", "jobId", "status", "appliedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles."
+    },
+    "jobs/{jobId}": {
+      "schema": "Job",
+      "description": "Collection of job postings."
+    },
+    "applications/{appId}": {
+      "schema": "Application",
+      "description": "Collection of job applications."
+    }
+  }
+}

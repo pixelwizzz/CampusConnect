@@ -1,0 +1,95 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt']) &&
+             data.keys().size() >= 5 &&
+             data.uid == request.auth.uid &&
+             data.role in ['student', 'admin'] &&
+             data.name is string && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 100;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['company', 'role', 'deadline', 'adminId', 'status', 'createdAt']) &&
+             data.company is string && data.company.size() <= 100 &&
+             data.role is string && data.role.size() <= 100 &&
+             data.status in ['open', 'closed'] &&
+             data.adminId == request.auth.uid;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll(['userId', 'jobId', 'status', 'appliedAt']) &&
+             data.userId == request.auth.uid &&
+             data.status in ['applied', 'shortlisted', 'interview', 'rejected', 'selected'];
+    }
+
+    // --- Collection Routes ---
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming());
+      allow update: if isSignedIn() && isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'batch', 'avatarUrl']);
+    }
+
+    match /jobs/{jobId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidJob(incoming());
+      allow update: if isAdmin() && isValidJob(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /applications/{appId} {
+      // Students can see their own, Admins can see all
+      allow read: if isSignedIn() && (isOwner(existing().userId) || isAdmin());
+      
+      // List optimization check
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidApplication(incoming()) && 
+                    exists(/databases/$(database)/documents/jobs/$(incoming().jobId));
+      
+      allow update: if isSignedIn() && (
+        // Admin updating status
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+        // Student updating their own (e.g. adding notes/resume)
+        (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['resumeUrl', 'notes']))
+      );
+    }
+  }
+}
