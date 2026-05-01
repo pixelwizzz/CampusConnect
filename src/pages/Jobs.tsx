@@ -5,30 +5,48 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../lib/firebase';
 import { Briefcase, Building, Clock, IndianRupee, UploadCloud, X } from 'lucide-react';
 
+/**
+ * Jobs Component
+ * 
+ * Core module of CampusConnect. Serves two distinct purposes based on user role:
+ * - Admin: Allows the placement cell to create and post new job opportunities.
+ * - Student: Displays a feed of all available jobs and handles the application & resume upload flow.
+ */
 export const Jobs = () => {
   const { profile } = useAuth();
+  
+  // State for holding jobs fetched from Firestore
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   
-  // Admin form state
+  // States specifically for the Admin "Post Job" form
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ company: '', role: '', ctc: '', deadline: '', description: '', eligibility: '' });
 
-  // Apply Modal state
+  // States specifically for the Student "Apply & Upload Resume" Modal
   const [applyingToJob, setApplyingToJob] = useState<string | null>(null);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
+  // Fetch jobs in real-time when the component mounts
   useEffect(() => {
     const q = query(collection(db, 'jobs'));
+    
+    // onSnapshot creates a persistent connection. 
+    // Whenever a job is added/deleted in the database, this callback runs instantly.
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const jobsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setJobs(jobsData);
       setLoading(false);
     });
+    
+    // Clean up the listener to prevent memory leaks when navigating away
     return () => unsubscribe();
   }, []);
 
+  /**
+   * Handles saving a new job opportunity to the database (Admin Only).
+   */
   const handlePostJob = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
@@ -37,9 +55,11 @@ export const Jobs = () => {
         ...formData,
         adminId: profile.uid,
         status: 'open',
-        createdAt: serverTimestamp(),
+        createdAt: serverTimestamp(), // Ensure server consistency for timestamps
         deadline: new Date(formData.deadline).toISOString(),
       });
+      
+      // Reset the form UI
       setShowForm(false);
       setFormData({ company: '', role: '', ctc: '', deadline: '', description: '', eligibility: '' });
     } catch (error) {
@@ -47,18 +67,22 @@ export const Jobs = () => {
     }
   };
 
+  /**
+   * Handles the complex flow of uploading a PDF resume and registering an application (Student Only).
+   */
   const submitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || !applyingToJob || !resumeFile) return;
     
     setUploading(true);
     try {
-      // 1. Upload Resume to Storage
+      // Step 1: Upload the Resume PDF to Firebase Storage securely
       const storageRef = ref(storage, `resumes/${profile.uid}/${applyingToJob}_${resumeFile.name}`);
       await uploadBytes(storageRef, resumeFile);
       const downloadUrl = await getDownloadURL(storageRef);
 
-      // 2. Save Application to Firestore
+      // Step 2: Create an application document linking the student, job, and resume URL
+      // We use a composite ID (studentUid_jobId) to prevent duplicate applications
       const appId = `${profile.uid}_${applyingToJob}`;
       await setDoc(doc(db, 'applications', appId), {
         id: appId,
@@ -84,8 +108,11 @@ export const Jobs = () => {
 
   return (
     <div>
+      {/* Header Area */}
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Job Board</h1>
+        
+        {/* Only admins see the button to toggle the job creation form */}
         {profile?.role === 'admin' && (
           <button 
             onClick={() => setShowForm(!showForm)}
@@ -96,6 +123,7 @@ export const Jobs = () => {
         )}
       </div>
 
+      {/* Admin Post Job Form Wrapper */}
       {showForm && profile?.role === 'admin' && (
         <div className="bg-white p-6 rounded-xl border shadow-sm mb-8">
           <h2 className="text-lg font-semibold mb-4">Post a New Job Opportunity</h2>
@@ -113,13 +141,15 @@ export const Jobs = () => {
         </div>
       )}
 
-      {/* Apply Modal */}
+      {/* Student Apply Modal Wrapper */}
       {applyingToJob && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl p-6 w-full max-w-md relative shadow-2xl">
+            {/* Close Modal Button */}
             <button onClick={() => setApplyingToJob(null)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
               <X className="w-5 h-5" />
             </button>
+            
             <h2 className="text-xl font-bold mb-2">Upload Your Resume</h2>
             <p className="text-gray-500 text-sm mb-6">Attach your CV (PDF) to complete your application.</p>
             
@@ -128,7 +158,7 @@ export const Jobs = () => {
                 <UploadCloud className="w-10 h-10 text-indigo-500 mb-2" />
                 <input 
                   type="file" 
-                  accept=".pdf"
+                  accept=".pdf" // Restrict to PDF only to prevent arbitrary file execution
                   required
                   onChange={(e) => setResumeFile(e.target.files ? e.target.files[0] : null)}
                   className="text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
@@ -146,8 +176,10 @@ export const Jobs = () => {
         </div>
       )}
 
+      {/* Main Job Feed */}
       <div className="grid grid-cols-1 gap-4">
         {jobs.length === 0 && <p className="text-gray-500">No jobs posted yet.</p>}
+        
         {jobs.map(job => (
           <div key={job.id} className="bg-white p-6 rounded-xl border shadow-sm hover:shadow-md transition-shadow flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -155,14 +187,18 @@ export const Jobs = () => {
                 <Briefcase className="w-5 h-5 text-indigo-500" />
                 {job.role}
               </h3>
+              
+              {/* Job Metadata Tags */}
               <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-gray-600">
                 <span className="flex items-center gap-1"><Building className="w-4 h-4" /> {job.company}</span>
                 <span className="flex items-center gap-1"><IndianRupee className="w-4 h-4" /> {job.ctc}</span>
                 <span className="flex items-center gap-1 text-red-500"><Clock className="w-4 h-4" /> Deadline: {new Date(job.deadline).toLocaleDateString()}</span>
               </div>
+              
               <p className="mt-3 text-sm text-gray-700 line-clamp-2">{job.description}</p>
             </div>
             
+            {/* Action button: Only visible to students */}
             {profile?.role === 'student' && (
               <button 
                 onClick={() => setApplyingToJob(job.id)}

@@ -5,44 +5,67 @@ import { signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPass
 import { auth, googleProvider } from '../lib/firebase';
 import { GraduationCap } from 'lucide-react';
 
+/**
+ * Login Component
+ * 
+ * Entry point of the application. It handles user authentication via Firebase Auth.
+ * Supports both traditional Email/Password login and Google OAuth.
+ */
 export const Login = () => {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   
+  // Toggle state between "Login" mode and "Signup" mode
   const [isLogin, setIsLogin] = useState(true);
+  
+  // Form input states
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  
+  // UI feedback states
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // If already logged in, redirect to respective dashboard
+  // If the user is already authenticated, block access to this page 
+  // and route them directly to their specific dashboard based on their role
   if (user && profile) {
     if (profile.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
     return <Navigate to="/student/dashboard" replace />;
   }
 
+  /**
+   * Processes Email/Password authentication.
+   * If creating a new account, the AuthContext automatically listens for the new user 
+   * and creates a default 'student' profile in the Firestore database.
+   */
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
+    
     try {
       if (isLogin) {
         await signInWithEmailAndPassword(auth, email, password);
       } else {
         await createUserWithEmailAndPassword(auth, email, password);
-        // Note: The AuthContext creates the default student profile document automatically
       }
-      // Redirection handled by the onAuthStateChanged in AuthContext implicitly triggering a re-render
+      // Note: No explicit navigation here. Once the Firebase token resolves,
+      // the AuthContext re-renders the component and triggers the Navigate block above.
     } catch (err: any) {
+      // Display friendly error messages to the user
       setError(err.message || 'Authentication failed');
     } finally {
       setLoading(false);
     }
   };
 
+  /**
+   * Processes Google OAuth authentication using Firebase popup.
+   */
   const handleGoogleLogin = async () => {
     setError('');
     setLoading(true);
+    
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: any) {
@@ -54,6 +77,7 @@ export const Login = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+      {/* Brand Header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
           <div className="bg-indigo-600 p-3 rounded-xl">
@@ -68,15 +92,18 @@ export const Login = () => {
         </p>
       </div>
 
+      {/* Main Authentication Box */}
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10 border border-gray-100">
           
+          {/* Error Banner */}
           {error && (
             <div className="mb-4 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md text-sm">
               {error}
             </div>
           )}
 
+          {/* Authentication Form */}
           <form className="space-y-6" onSubmit={handleEmailAuth}>
             <div>
               <label className="block text-sm font-medium text-gray-700">Email address</label>
@@ -115,6 +142,7 @@ export const Login = () => {
             </div>
           </form>
 
+          {/* OAuth Divider */}
           <div className="mt-6">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
@@ -125,6 +153,7 @@ export const Login = () => {
               </div>
             </div>
 
+            {/* Google OAuth Button */}
             <div className="mt-6">
               <button
                 onClick={handleGoogleLogin}
@@ -137,6 +166,7 @@ export const Login = () => {
             </div>
           </div>
 
+          {/* Toggle Login/Signup Mode */}
           <div className="mt-6 text-center text-sm">
             <button
               onClick={() => setIsLogin(!isLogin)}
